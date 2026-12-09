@@ -1,0 +1,135 @@
+{
+  "model": "best.onnx",
+  "split": "test",
+  "n_images": 100,
+  "deploy_threshold": {
+    "0": 0.25,
+    "1": 0.15,
+    "2": 0.25
+  },
+  "match_iou": 0.5,
+  "per_class": {
+    "helmet": {
+      "gt": 147,
+      "tp": 121,
+      "low_conf": 8,
+      "miss": 10,
+      "no_box": 8,
+      "fp": 18,
+      "recall": 0.8231,
+      "low_conf_share": 0.062
+    },
+    "no_helmet": {
+      "gt": 103,
+      "tp": 62,
+      "low_conf": 10,
+      "miss": 18,
+      "no_box": 13,
+      "fp": 22,
+      "recall": 0.6019,
+      "low_conf_share": 0.1389
+    },
+    "person": {
+      "gt": 257,
+      "tp": 223,
+      "low_conf": 17,
+      "miss": 15,
+      "no_box": 2,
+      "fp": 29,
+      "recall": 0.8677,
+      "low_conf_share": 0.0708
+    }
+  },
+  "total": {
+    "gt": 507,
+    "tp": 406,
+    "low_conf": 35,
+    "miss": 43,
+    "no_box": 23,
+    "fp": 69,
+    "recall": 0.8008
+  },
+  "size_breakdown": {
+    "helmet": {
+      "<16px": {
+        "gt": 7,
+        "hit": 2,
+        "rate": 0.2857
+      },
+      "16-32": {
+        "gt": 39,
+        "hit": 24,
+        "rate": 0.6154
+      },
+      "32-64": {
+        "gt": 24,
+        "hit": 18,
+        "rate": 0.75
+      },
+      "64-128": {
+        "gt": 10,
+        "hit": 10,
+        "rate": 1.0
+      },
+      ">=128": {
+        "gt": 67,
+        "hit": 67,
+        "rate": 1.0
+      }
+    },
+    "no_helmet": {
+      "<16px": {
+        "gt": 12,
+        "hit": 1,
+        "rate": 0.0833
+      },
+      "16-32": {
+        "gt": 27,
+        "hit": 10,
+        "rate": 0.3704
+      },
+      "32-64": {
+        "gt": 13,
+        "hit": 8,
+        "rate": 0.6154
+      },
+      "64-128": {
+        "gt": 16,
+        "hit": 10,
+        "rate": 0.625
+      },
+      ">=128": {
+        "gt": 35,
+        "hit": 33,
+        "rate": 0.9429
+      }
+    },
+    "person": {
+      "<16px": {
+        "gt": 0,
+        "hit": 0,
+        "rate": null
+      },
+      "16-32": {
+        "gt": 9,
+        "hit": 0,
+        "rate": 0.0
+      },
+      "32-64": {
+        "gt": 29,
+        "hit": 19,
+        "rate": 0.6552
+      },
+      "64-128": {
+        "gt": 61,
+        "hit": 53,
+        "rate": 0.8689
+      },
+      ">=128": {
+        "gt": 158,
+        "hit": 151,
+        "rate": 0.9557
+      }
+    }
+  }
+}

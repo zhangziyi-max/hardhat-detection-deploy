@@ -1,0 +1,4 @@
+﻿backend,device,precision,preprocess_ms,infer_ms,postprocess_ms,total_ms,infer_p90_ms,fps,intra_threads
+ONNXRuntime,CPU,FP32,11.99,46.63,2.68,61.21,49.55,16.3,4
+PyTorch,CPU,FP32,,63.86,,45.24,68.27,22.1,
+PyTorch,GPU,FP32,,12.36,,16.06,15.46,62.3,

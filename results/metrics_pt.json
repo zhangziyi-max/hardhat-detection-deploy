@@ -1,0 +1,30 @@
+{
+  "backend": "pytorch",
+  "weights": "results/runs/baseline_yolo11n/weights/best.pt",
+  "split": "test",
+  "imgsz": 640,
+  "conf": 0.001,
+  "iou": 0.6,
+  "mAP50": 0.8151,
+  "mAP50_95": 0.6009,
+  "per_class": {
+    "helmet": {
+      "P": 0.9084,
+      "R": 0.81,
+      "AP50": 0.8617,
+      "AP50_95": 0.6566
+    },
+    "no_helmet": {
+      "P": 0.9333,
+      "R": 0.5437,
+      "AP50": 0.6583,
+      "AP50_95": 0.4001
+    },
+    "person": {
+      "P": 0.9302,
+      "R": 0.8677,
+      "AP50": 0.9252,
+      "AP50_95": 0.746
+    }
+  }
+}

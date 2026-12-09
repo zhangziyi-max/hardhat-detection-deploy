@@ -1,0 +1,34 @@
+{
+  "backend": "onnxruntime-CPU",
+  "weights": "best_int8_qoperator.onnx",
+  "split": "test",
+  "imgsz": 640,
+  "conf": 0.001,
+  "iou": 0.6,
+  "max_det": 300,
+  "clip_boxes": false,
+  "multi_label": true,
+  "mAP50": 0.8196,
+  "mAP50_95": 0.5884,
+  "avg_infer_ms": 27.42,
+  "per_class": {
+    "helmet": {
+      "P": 0.9667,
+      "R": 0.7891,
+      "AP50": 0.8642,
+      "AP50_95": 0.6384
+    },
+    "no_helmet": {
+      "P": 0.9048,
+      "R": 0.5534,
+      "AP50": 0.674,
+      "AP50_95": 0.384
+    },
+    "person": {
+      "P": 0.9648,
+      "R": 0.8521,
+      "AP50": 0.9207,
+      "AP50_95": 0.7428
+    }
+  }
+}

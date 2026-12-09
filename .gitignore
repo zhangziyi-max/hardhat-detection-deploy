@@ -1,0 +1,33 @@
+__pycache__/
+*.pyc
+.venv/
+
+# 权重与模型产物不进仓库（体积大，走 Release 分发）
+weights/*.pt
+weights/*.onnx
+weights/*.engine
+results/runs/**/weights/*.pt
+results/runs/**/weights/*.onnx
+results/runs/**/weights/*.engine
+
+# 数据集不进仓库（含原始图片与标注）
+datasets/
+
+# 推理结果图、badcase 图、训练曲线
+results/ort_output/
+results/badcase/
+results/*.png
+results/*.jpg
+
+# 训练过程的批次预览图（体积大、无复用价值），只保留曲线与 results.csv
+results/runs/**/train_batch*.jpg
+results/runs/**/val_batch*.jpg
+results/runs/**/labels.jpg
+
+# 系统文件
+Thumbs.db
+.DS_Store
+
+# 本地临时文件
+*.log
+*.tmp

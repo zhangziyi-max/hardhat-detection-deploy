@@ -1,0 +1,36 @@
+{
+  "splits": {
+    "train": {
+      "images": 792,
+      "labels": 792,
+      "class_counts": {
+        "0": 1282,
+        "1": 634,
+        "2": 1962
+      }
+    },
+    "val": {
+      "images": 100,
+      "labels": 100,
+      "class_counts": {
+        "0": 147,
+        "1": 76,
+        "2": 224
+      }
+    },
+    "test": {
+      "images": 100,
+      "labels": 100,
+      "class_counts": {
+        "0": 147,
+        "1": 103,
+        "2": 257
+      }
+    }
+  },
+  "class_names": {
+    "0": "helmet",
+    "1": "no_helmet",
+    "2": "person"
+  }
+}
