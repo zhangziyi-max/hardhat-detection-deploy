@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-tools/badcase_stats.py —— 逐目标四态归因（统计 + 可视化，单文件）
+scripts/badcase_stats.py —— 逐目标四态归因（统计 + 可视化，单文件）
 
 回答一个问题：模型在 test 集上错在哪、错成什么样。
 
@@ -16,9 +16,9 @@ tools/badcase_stats.py —— 逐目标四态归因（统计 + 可视化，单�
     results/badcase_detail.csv     逐目标明细（每行一个真值）
     results/badcase_figs/*.jpg     对比图（仅 --draw 时生成）
 
-用法：
-    .venv\\Scripts\\python.exe tools\\badcase_stats.py
-    .venv\\Scripts\\python.exe tools\\badcase_stats.py --draw 6
+用法（在项目根目录执行）：
+    .venv\\Scripts\\python.exe scripts\\badcase_stats.py
+    .venv\\Scripts\\python.exe scripts\\badcase_stats.py --draw 6
 """
 
 # ============================================================
