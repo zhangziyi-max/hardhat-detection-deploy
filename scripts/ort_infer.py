@@ -140,8 +140,8 @@ def nms(boxes, scores, iou_thres):
 
 def postprocess(output, ratio, pad, orig_shape):
     """
-    把模型原始输出 (1, 7, 8400) 解成最终的框
-    返回：boxes(n,4) 原图坐标、scores(n,)、class_ids(n,)
+    拿到模型原始输出，一步步筛选、坐标换算、NMS，
+    最后输出原图上合法的检测框、置信度、类别 id
     """
     pred = output[0]                    # 去掉 batch 维 → (7, 8400)
     pred = pred.transpose(1, 0)         # 转成 (8400, 7)，每行一个候选框
