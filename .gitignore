@@ -31,3 +31,8 @@ Thumbs.db
 # 本地临时文件
 *.log
 *.tmp
+
+# 个人笔记与文档，不进仓库
+*.docx
+*.doc
+*.pdf
