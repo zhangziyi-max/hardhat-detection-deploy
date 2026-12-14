@@ -143,41 +143,72 @@ def postprocess(output, ratio, pad, orig_shape):
     拿到模型原始输出，一步步筛选、坐标换算、NMS，
     最后输出原图上合法的检测框、置信度、类别 id
     """
-    pred = output[0]                    # 去掉 batch 维 → (7, 8400)
-    pred = pred.transpose(1, 0)         # 转成 (8400, 7)，每行一个候选框
+    pred = output[0].transpose(1, 0)
+    # output[0] —— 去掉 batch 维
+    # transpose(1, 0) —— 行列互换
+    # (1, 7, 8400)→(7, 8400)→(8400, 7)，每行一个候选框
 
-    boxes_xywh = pred[:, :4]            # 前 4 列：cx, cy, w, h
-    cls_scores = pred[:, 4:]            # 后 3 列：各类别得分
+    boxes_xywh = pred[:, :4]            # 取pred的前 4 列：cx, cy, w, h
+    cls_scores = pred[:, 4:]            # 取pred的后 3 列：各类别得分
 
     class_ids = np.argmax(cls_scores, axis=1)                    # 每行取分数最高类
     scores = cls_scores[np.arange(len(cls_scores)), class_ids]   # 对应分数
 
+
     # 按类别各自的阈值过滤（这里就是 no_helmet 降阈值的落地点）
+    '''
+    # 区别说明：
+    1. PT 原始输出、ONNX 原始输出张量形式一致：8400个候选，4个框坐标 + n类sigmoid分数
+    2. 评估后处理（eval_onnx）：对齐 Ultralytics val 多标签规则
+        使用 np.where(cls_scores > CONF)，同一候选网格可同时输出多个类别，统一阈值；
+        目的：保证 ONNX 算出的 mAP 和 PT 的 val 指标可比，校验导出是否无损。
+    3. 部署后处理（ort_infer）：面向业务落地
+        使用 argmax，一个候选仅保留最高分一类；支持各类独立阈值；
+        目的：输出结果干净，适配业务漏检/误报权衡，不用于计算 mAP。
+    '''
+    # 取每条检测对应的类别的独立阈值
     ths = np.array([CONF_TH[NAMES[c]] for c in class_ids])
+    # 按各类别单独阈值过滤
     keep = scores > ths
+    # 同步筛选，保证框、分数、类别一一对应
     boxes_xywh = boxes_xywh[keep]
     scores = scores[keep]
     class_ids = class_ids[keep]
 
+    # 无检测结果时，返回形状合法的空数组，防止后续报错
     if len(boxes_xywh) == 0:            # 一个都没检出，返回空
         return np.zeros((0, 4)), np.zeros((0,)), np.zeros((0,), dtype=int)
 
     boxes = xywh2xyxy(boxes_xywh)       # 转成 xyxy
 
     # 还原到原图坐标：先减 padding，再除以缩放比
-    boxes[:, [0, 2]] -= pad[0]
+    boxes[:, [0, 2]] -= pad[0]  # 把框的横坐标减掉左右填充偏移，去掉 letterbox 补出来的黑边，还原到原图坐标。
     boxes[:, [1, 3]] -= pad[1]
-    boxes /= ratio
+    boxes /= ratio  # 把框坐标除以缩放比例，换算回原始图片尺寸
     boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, orig_shape[1])   # 限制在图像宽内
     boxes[:, [1, 3]] = boxes[:, [1, 3]].clip(0, orig_shape[0])   # 限制在图像高内
 
     # 按类别分别做 NMS，避免不同类别互相压制
     final_idx = []
     for c in np.unique(class_ids):
-        idx = np.where(class_ids == c)[0]          # 该类别的所有框
-        keep_c = nms(boxes[idx], scores[idx], IOU_TH)   # 只在类内做 NMS
-        final_idx.extend(idx[keep_c].tolist())
-
+        '''
+        一张图检出 3 个头盔框、2 个人框。
+        class_ids 是跟每一条框绑定的：
+        框 1 → 类别 0, 框 2 → 类别 0, 框 3 → 类别 0, 框 4 → 类别 2, 框 5 → 类别 2
+        所以 class_ids = [0,0,0,2,2]
+        - 这里 0 重复很多次：代表多条框都是头盔
+        - np.unique(class_ids) 得到 [0,2]：只拿到有哪几类，不是拿框
+        目的：分开一类一类做 NMS，头盔框只和头盔框互相抑制。
+        '''
+        idx = np.where(class_ids == c)[0]          # 选出类别等于 c 的所有框的下标
+        final_idx.extend(idx[nms(boxes[idx], scores[idx], IOU_TH)].tolist())
+        '''
+        1. boxes[idx]、scores[idx]：取出这一类的框和分数
+        2. nms(...)：对同类框做非极大值抑制，返回保留下来的框下标
+        3. idx[nms(...)]：转回整张图检测列表里的原始下标
+        4. .tolist()：转成普通列表
+        5. final_idx.extend(...)：把保留框的全局下标追加进结果列表
+        '''
     final_idx = np.array(final_idx, dtype=int)
     return boxes[final_idx], scores[final_idx], class_ids[final_idx]
 
