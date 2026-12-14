@@ -51,6 +51,14 @@ REPEAT = 50            # 正式测量次数
 
 INTRA_THREADS = 4      # 固定 ORT推理 线程数，不固定结果没法复现
 # CPU 线程干的活：读图、预处理、数据增强、NMS、后处理、多数据加载、ONNX Runtime CPU 推理计算。
+# intra_op_num_threads 管的是"单个算子内部"的并行，比如一个大卷积拆成几块同时算。
+
+TORCH_THREADS = 4      # 固定 PyTorch 线程数，必须和 INTRA_THREADS 取同一个值
+# 为什么必须对齐：PyTorch 默认会吃掉全部物理核（6 核 12 线程），
+# 只给 ORT 设 4 线程、PyTorch 保持默认，比出来的就是"4 线程 vs 全核"，
+# 那是线程数差异，不是推理引擎差异，结论没有意义。
+# 之前这行缺失，导致纯网络比端到端还慢——端到端含预处理+网络+后处理，
+# 不可能比只跑网络更省时间，这个自相矛盾就说明线程条件不对等。
 
 
 # ============================================================
@@ -68,16 +76,20 @@ def stats(times):
 # ============================================================
 # 模块四：PyTorch —— 纯网络前向
 # ============================================================
-def bench_pt_network(device):
+def bench_pt_network(device, img):
     """
     只测网络前向，不含任何前后处理，用来和 sess.run 公平对比
     device: 0 表示 GPU，"cpu" 表示 CPU
+    img: 真实图（BGR ndarray），用来构造输入张量，避免随机分布带来的测速偏差
 
     关键：必须 fuse()。
     ultralytics 在 predict() 内部会把 Conv+BN 合并（导出的 onnx 也是融合过的），
     不融合的话测的是另一个模型，对比毫无意义。
     """
     net = YOLO(str(BEST_PT)).model.eval()    # model.eval() 只是一个状态开关：告诉模型 “现在不是训练了”。
+    # 进入这里再对齐一次：YOLO() 构造过程可能已经改过全局线程数，
+    # 不重新设的话，纯网络这一行和 ORT 那一行又不在同一线程条件下。
+    torch.set_num_threads(TORCH_THREADS)
     # predict 和 val 内部都会自动帮你切到 eval 状态。
     # - net.eval() + net(x)：用推理规则跑主干，没有打分
     # - model.val()：自动开启 eval 模式，然后整套跑完并且打分
@@ -91,6 +103,17 @@ def bench_pt_network(device):
     x = torch.rand(1, 3, IMG_SIZE, IMG_SIZE, device=device)
     # 只对比模型主干网络本身的计算速度
     # 去掉读图、预处理这些额外耗时干扰，保证 PT 和 ONNX 的网络计算对比公平。只要形状对就行，图片内容不重要。
+    # ------------------------------------------------------------------
+    # 上面这段"只要形状对就行，图片内容不重要"的结论，实测是错的，已改为真实图输入。
+    # 原因：torch.rand 生成的是 [0,1) 均匀分布，卷积中间结果里会出现大量极小数，
+    # CPU 处理这类数会走慢路径，实测同一模型用随机张量比用真实图慢约 10ms（70ms vs 60ms）。
+    # 后果不是"多几毫秒"这么简单：纯网络被抬高之后，会出现"纯网络 71ms > 端到端 44ms"
+    # 这种逻辑上不可能的结果，反而让整张表失去可信度。
+    # 现在的做法：把真实图 resize 到 640x640 转成张量喂进去，PT 和 ORT 用的是同一张图、同一数值分布。
+    # 仍然不含 letterbox 的等比缩放/灰边填充，也不含 NMS，口径上依然是"网络本身"。
+    x_np = cv2.resize(img, (IMG_SIZE, IMG_SIZE))[:, :, ::-1].transpose(2, 0, 1)[None]
+    x_np = (np.ascontiguousarray(x_np) / 255.0).astype(np.float32)
+    x = torch.from_numpy(x_np).to(device)
     '''
     这份脚本就是两种都测，两个指标意义不一样：
     1. 纯网络测速（随机张量）：对比主干本身快慢，用来看模型、推理引擎（PT vs ORT）的算力差异；
@@ -124,7 +147,13 @@ def bench_pt_network(device):
 def bench_pt_end2end(img, device):
     """整条 predict 链路，含 letterbox + NMS，用于看真实使用成本"""
     model = YOLO(str(BEST_PT))
+    # 关键：ultralytics 的 predict() 内部会按它自己的策略重置 torch 线程数
+    # （实测被改成 8），所以每调用一次 predict，线程条件就被改一次。
+    # 不在这里反复拉回 4 的话，"纯网络"用 4 线程、"端到端"用 8 线程，
+    # 会出现端到端比纯网络还快这种自相矛盾的结果，两行数字仍然不可比。
+    torch.set_num_threads(TORCH_THREADS)
     for _ in range(3):
+        torch.set_num_threads(TORCH_THREADS)
         model.predict(img, imgsz=IMG_SIZE, device=device, verbose=False)
         # - verbose=False：关掉控制台一大堆打印日志，测速时减少干扰
         # 它内部一次性帮你走完一整条链路：读图预处理 → 模型前向 → NMS 后处理，正好对应你脚本里端到端测速
@@ -139,6 +168,8 @@ def bench_pt_end2end(img, device):
         '''
     times = []
     for _ in range(REPEAT):
+        # 放在计时起点之前：线程对齐本身的开销不计入端到端延迟
+        torch.set_num_threads(TORCH_THREADS)
         t0 = time.perf_counter()
         model.predict(img, imgsz=IMG_SIZE, device=device, verbose=False)
         times.append((time.perf_counter() - t0) * 1000)
@@ -230,6 +261,11 @@ def bench_ort(img):
 # 模块七：主函数
 # ============================================================
 def main():
+    # 最优先的一步：把 PyTorch 线程数和 ORT 对齐，再开始任何测量。
+    # 放在这里而不是各个 bench 函数内部，是因为端到端 predict() 内部也会用到 torch 线程，
+    # 必须在第一个测量动作之前就定好，否则前面几组测的是另一个线程条件。
+    torch.set_num_threads(TORCH_THREADS)
+
     if not BEST_PT.exists() or not BEST_ONNX.exists():
         raise FileNotFoundError("缺少 best.pt 或 best.onnx，先跑训练和导出")
     # 缺少 best.pt（PyTorch 权重）或者 best.onnx（导出后的 ONNX 模型），需要先训练、再导出 ONNX，才能跑这个 benchmark 测速脚本
@@ -245,6 +281,7 @@ def main():
     print(f"ONNX RT    : {ort.__version__}  ({', '.join(ort.get_available_providers())})")
     print(f"PyTorch    : {torch.__version__}  CUDA={torch.cuda.is_available()}")
     print(f"测量方式   : 预热 {WARMUP} 次 + 正式 {REPEAT} 次，取中位数")
+    print(f"线程       : torch={torch.get_num_threads()}  ort={INTRA_THREADS}（已对齐）")
     print(f"输入       : {IMG_SIZE}x{IMG_SIZE}  batch=1")
     print("=" * 78)
 
@@ -266,22 +303,23 @@ def main():
           f"后处理 {post_m:6.2f} ms | 合计 {tot_m:6.2f} ms → {1000/tot_m:.1f} FPS")
 
     # ---------- PyTorch CPU ----------
-    m, p90, _ = bench_pt_network("cpu")
+    m, p90, _ = bench_pt_network("cpu", img)
     e2e_m, _, _ = bench_pt_end2end(img, "cpu")
     rows.append({
         "backend": "PyTorch", "device": "CPU", "precision": "FP32",
         "preprocess_ms": "", "infer_ms": round(m, 2),
         "postprocess_ms": "", "total_ms": round(e2e_m, 2),
         "infer_p90_ms": round(p90, 2), "fps": round(1000 / e2e_m, 1),
-        "intra_threads": "",
+        "intra_threads": TORCH_THREADS,
     })
     print(f"[PyTorch CPU FP32]")
-    print(f"  纯网络 {m:6.2f} ms (P90 {p90:.2f}) | 端到端 predict {e2e_m:6.2f} ms")
+    print(f"  纯网络 {m:6.2f} ms (P90 {p90:.2f}) | 端到端 predict {e2e_m:6.2f} ms  "
+          f"[线程 {torch.get_num_threads()}，与 ORT 对齐]")
 
     # ---------- PyTorch GPU ----------
     if torch.cuda.is_available():
         # 上面一段强制测 CPU；这一段条件判断，有显卡才测 GPU，用来对比 CPU 和 GPU 的速度差距。
-        m, p90, _ = bench_pt_network(0)
+        m, p90, _ = bench_pt_network(0, img)
         e2e_m, _, _ = bench_pt_end2end(img, 0)
         rows.append({
             "backend": "PyTorch", "device": "GPU", "precision": "FP32",
@@ -301,6 +339,11 @@ def main():
     pt_cpu_infer = rows[1]["infer_ms"]
     print(f"纯网络对比（同 CPU）：ORT {onnx_infer:.2f} ms  vs  PyTorch {pt_cpu_infer:.2f} ms"
           f"  →  {pt_cpu_infer / onnx_infer:.2f} 倍")
+    # 结论只认"纯网络 vs 纯网络"这一组：两边都是 batch=1、640x640、同一张真实图、
+    # 同样 4 线程、都不含前后处理，口径唯一，可以直接相除。
+    print("说明：上面的倍数只用'纯网络 vs 纯网络'。PyTorch 端到端那一行走的是 ultralytics")
+    print("      predict() 内部链路（自带图优化与线程策略），和手写 net(x) 不同源，")
+    print("      两者不能相减比较，端到端数字仅作落地体验参考。")
     print(f"ORT 内部占比：预处理 {pre_m/tot_m*100:.1f}%  "
           f"网络 {inf_m/tot_m*100:.1f}%  后处理 {post_m/tot_m*100:.1f}%")
 

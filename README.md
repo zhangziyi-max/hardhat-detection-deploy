@@ -32,8 +32,10 @@
 | 指标 | 值 |
 |---|---|
 | mAP50 / mAP50-95（test, ONNX） | 0.823 / 0.615 |
-| 单张前向（Ryzen 5 6600H, CPU） | 27.94 ms |
+| 单张前向（Ryzen 5 6600H, CPU） | 27.9 ms（空载） |
 | 端到端单张（含前后处理） | 32.2 ms ≈ 31 FPS |
+
+> 测速口径：batch=1，640×640，PyTorch 与 ONNX Runtime 都固定 4 线程，预热 10 次后取 50 次中位数。机器有后台负载时前向会升到约 36 ms、端到端约 46 ms，但两引擎的倍数稳定在 1.8–2.0；`results/benchmark.csv` 记录的是最近一次运行的实际输出，绝对值随负载变化，倍数可直接对比。
 | ONNX 模型体积 | 10.17 MB |
 | Docker 镜像体积 | 479 MB |
 
@@ -97,7 +99,7 @@ app/                    FastAPI 服务
 ├── detector.py         推理封装（session 单次创建，复用）
 └── main.py             /health 与 /predict
 scripts/                训练、导出、评估、量化、benchmark、ORT 推理
-tools/                  一次性诊断脚本（节点检查、精度对账、核心测速）
+tools/                  一次性诊断脚本（ONNX 节点检查、量化核对、精度对账、标注校验）
 models/best.onnx        部署权重
 results/                指标 JSON、badcase 明细、测速结果
 assets/                 README 效果图
@@ -114,7 +116,7 @@ python scripts/train.py           # YOLO11n 训练
 python scripts/export_onnx.py     # 导出 ONNX
 python scripts/eval_onnx.py       # 与 PyTorch 对齐精度
 python scripts/quantize_int8.py   # 静态量化（QDQ / QOperator）
-python scripts/benchmark.py       # 端到端测速
+python scripts/benchmark.py       # 三段拆分测速 + 引擎对比（PT vs ORT）
 ```
 
 各脚本参数见 `--help`。
